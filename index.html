@@ -627,6 +627,24 @@
       </div>
     </div>
 
+    <div class="money-card" style="margin-top:16px;">
+      <div style="margin-bottom:16px;">
+        <div class="goal-total" id="ledgerMoneyInLabel" style="margin-bottom:3px;">Ingresado</div>
+        <div class="num" id="ledgerMoneyIn" style="color:var(--done);">$0</div>
+        <div class="hint" id="ledgerMoneyInHistoric" style="margin-top:2px;display:none;"></div>
+      </div>
+      <div style="margin-bottom:16px;">
+        <div class="goal-total" id="ledgerMoneyOutLabel" style="margin-bottom:3px;">Egresado</div>
+        <div class="num" id="ledgerMoneyOut" style="color:var(--err);">$0</div>
+        <div class="hint" id="ledgerMoneyOutHistoric" style="margin-top:2px;display:none;"></div>
+      </div>
+      <div>
+        <div class="goal-total" style="margin-bottom:3px;">Saldo disponible</div>
+        <div class="num" id="ledgerMoneyBalance" style="color:var(--ink);">$0</div>
+        <div class="hint" id="ledgerMoneyBalanceHistoric" style="margin-top:2px;display:none;"></div>
+      </div>
+    </div>
+
     <div class="seg" style="margin-top:16px;">
       <button type="button" id="ledgerTabMoney" class="active">Dinero</button>
       <button type="button" id="ledgerTabFood">Alimentos</button>
@@ -640,24 +658,6 @@
     </div>
 
     <div id="ledgerMoneyView">
-      <div class="money-card" style="margin-top:16px;">
-        <div style="margin-bottom:16px;">
-          <div class="goal-total" id="ledgerMoneyInLabel" style="margin-bottom:3px;">Ingresado</div>
-          <div class="num" id="ledgerMoneyIn" style="color:var(--done);">$0</div>
-          <div class="hint" id="ledgerMoneyInHistoric" style="margin-top:2px;display:none;"></div>
-        </div>
-        <div style="margin-bottom:16px;">
-          <div class="goal-total" id="ledgerMoneyOutLabel" style="margin-bottom:3px;">Egresado</div>
-          <div class="num" id="ledgerMoneyOut" style="color:var(--err);">$0</div>
-          <div class="hint" id="ledgerMoneyOutHistoric" style="margin-top:2px;display:none;"></div>
-        </div>
-        <div>
-          <div class="goal-total" style="margin-bottom:3px;">Saldo disponible</div>
-          <div class="num" id="ledgerMoneyBalance" style="color:var(--ink);">$0</div>
-          <div class="hint" id="ledgerMoneyBalanceHistoric" style="margin-top:2px;display:none;"></div>
-        </div>
-      </div>
-
       <div class="settings-section">
         <label style="margin-top:0;">Egresos</label>
         <div class="feed" id="ledgerExpenseFeed"></div>
