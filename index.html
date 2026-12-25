@@ -372,8 +372,8 @@
       <label for="foodCategory">Categoría</label>
       <select id="foodCategory"></select>
       <div id="foodProductBox">
-        <label for="foodProduct">Producto</label>
-        <select id="foodProduct"></select>
+        <label for="foodProduct">Nombre del producto</label>
+        <input type="text" id="foodProduct" list="foodProductList" placeholder="Ej: Leche descremada" autocomplete="off"><datalist id="foodProductList"></datalist>
       </div>
       <label for="foodAmount">Cantidad (kg)</label>
       <input type="number" id="foodAmount" placeholder="Ej: 2" min="0.01" step="0.01">
@@ -529,7 +529,7 @@
       <select id="editFoodCategory"></select>
       <div id="editFoodProductBox">
         <label for="editFoodProduct">Producto</label>
-        <select id="editFoodProduct"></select>
+        <input type="text" id="editFoodProduct" list="editFoodProductList" autocomplete="off"><datalist id="editFoodProductList"></datalist>
       </div>
       <label for="editFoodAmount">Cantidad (kg)</label>
       <input type="number" id="editFoodAmount" min="0.01" step="0.01">
@@ -595,7 +595,7 @@
       <select id="expFoodCategory"></select>
       <div id="expFoodProductBox">
         <label for="expFoodProduct">Producto</label>
-        <select id="expFoodProduct"></select>
+        <input type="text" id="expFoodProduct" list="expFoodProductList" placeholder="Ej: Leche descremada" autocomplete="off"><datalist id="expFoodProductList"></datalist>
       </div>
       <label for="expFoodDesc">Descripción (opcional)</label>
       <input type="text" id="expFoodDesc" placeholder="Ej: Usado para el guiso del sábado">
@@ -899,9 +899,17 @@ function esc(s){
 function foodLabel(x){
   const f = config.foodGoals.find(c => c.id === x.foodId);
   const name = f ? f.name : 'Categoría eliminada';
-  return x.product ? name + ' · ' + esc(x.product) : name;
+  return x.product ? esc(x.product) + ' · ' + name : name;
 }
-function fillProductSelect(selId, foodId, current){
+function fillProductSelect(inputId, foodId){
+  const f = config.foodGoals.find(c => c.id === foodId);
+  const names = new Set((f && f.products) || []);
+  donations.forEach(d => { if(d.type === 'food' && d.foodId === foodId && d.product) names.add(d.product); });
+  const list = document.getElementById(inputId + 'List');
+  list.innerHTML = '';
+  names.forEach(n => list.appendChild(new Option(n, n)));
+}
+function unusedFill(selId, foodId, current){
   const sel = document.getElementById(selId);
   const f = config.foodGoals.find(c => c.id === foodId);
   const products = (f && f.products) || [];
@@ -914,6 +922,20 @@ function fillProductSelect(selId, foodId, current){
   document.getElementById(selId + 'Box').style.display = sel.options.length > 1 ? 'block' : 'none';
 }
 function productBreakdown(f, ins, outs = []){
+  const totals = {};
+  const add = (list, sign) => list
+    .filter(x => x.type === 'food' && x.foodId === f.id)
+    .forEach(x => {
+      const p = x.product || 'Sin especificar';
+      totals[p] = (totals[p] || 0) + sign * x.amount;
+    });
+  add(ins, 1);
+  add(outs, -1);
+  return Object.entries(totals).map(([p, kg]) =>
+    '<div class="feed-row" style="padding:5px 0;font-size:13px;"><span>' + esc(p) + '</span><span>' + fmtKg(kg) + '</span></div>'
+  ).join('');
+}
+function unusedBreakdown(f, ins, outs = []){
   if(!f.products || !f.products.length) return '';
   const totals = {};
   f.products.forEach(p => totals[p] = 0);
@@ -938,6 +960,20 @@ document.getElementById('foodGoalsEdit').addEventListener('input', e => {
   if(e.target.dataset.field !== 'products') return;
   editFoodGoals[e.target.dataset.idx].products =
     e.target.value.split(',').map(p => p.trim()).filter(Boolean);
+});
+
+function cleanProduct(text, foodId){
+  const name = text.trim().replace(/\s+/g, ' ');
+  if(!name) return '';
+  const f = config.foodGoals.find(c => c.id === foodId);
+  const known = ((f && f.products) || []).concat(donations.filter(d => d.foodId === foodId && d.product).map(d => d.product));
+  return known.find(n => n.toLowerCase() === name.toLowerCase()) || name.charAt(0).toUpperCase() + name.slice(1);
+}
+['food','expFood','editFood'].forEach(prefix => {
+  const category = document.getElementById(prefix + 'Category');
+  const label = category.previousElementSibling;
+  label.textContent = 'Categoría (etiqueta)';
+  document.getElementById(prefix + 'Amount').after(label, category);
 });
 
 function render(){
@@ -1334,10 +1370,10 @@ document.getElementById('submitFormBtn').addEventListener('click', async () => {
       const foodId = document.getElementById('foodCategory').value;
       if(!foodId){ formErr.textContent = 'No hay categorías de alimentos disponibles.'; formErr.classList.add('show'); return; }
       if(!amt || amt <= 0){ formErr.textContent = 'Ingresá una cantidad válida.'; formErr.classList.add('show'); return; }
-      const product = document.getElementById('foodProduct').value;
+      const product = cleanProduct(document.getElementById('foodProduct').value, foodId);
       const cat = config.foodGoals.find(c => c.id === foodId);
-      if(cat && cat.products && cat.products.length && !product){
-        formErr.textContent = 'Elegí un producto.'; formErr.classList.add('show'); return;
+      if(!product){
+        formErr.textContent = 'Escribí el nombre del producto.'; formErr.classList.add('show'); return;
       }
       entry = { id: Date.now()+'-'+Math.random(), donor, isPublic, type:'food', foodId, product, amount: amt, ts };
     }
@@ -1531,7 +1567,7 @@ function buildReportHTML(anonymize){
       <div class="report-section">
         <h2>Resumen de alimentos</h2>
         <table class="report-table">
-          <tr><th>Producto</th><th>Ingresado</th><th>Egresado</th><th>Remanente</th></tr>
+          <tr><th>Categoría</th><th>Ingresado</th><th>Egresado</th><th>Remanente</th></tr>
           ${config.foodGoals.map(f => `<tr><td>${f.name}</td><td>${fmtKg(totalFoodIn(f.id))}</td><td>${fmtKg(totalFoodOut(f.id))}</td><td>${fmtKg(totalFoodIn(f.id)-totalFoodOut(f.id))}</td></tr>`).join('')}
         </table>
       </div>
@@ -1921,7 +1957,8 @@ document.getElementById('openExpenseBtn').addEventListener('click', () => {
   document.getElementById('expMoneyFields').style.display = 'block';
   document.getElementById('expFoodFields').style.display = 'none';
   populateExpenseFoodSelect();
-  fillProductSelect('expFoodProduct', document.getElementById('expFoodCategory').value, '');
+  fillProductSelect('expFoodProduct', document.getElementById('expFoodCategory').value);
+  document.getElementById('expFoodProduct').value = '';
   expenseOverlay.classList.add('show');
 });
 document.getElementById('cancelExpenseBtn').addEventListener('click', () => expenseOverlay.classList.remove('show'));
@@ -1976,7 +2013,7 @@ document.getElementById('submitExpenseBtn').addEventListener('click', async () =
     const amt = parseFloat(document.getElementById('expFoodAmount').value);
     if(!foodId){ errEl.textContent = 'No hay categorías de alimentos disponibles.'; errEl.classList.add('show'); return; }
     if(!amt || amt <= 0){ errEl.textContent = 'Ingresá una cantidad válida.'; errEl.classList.add('show'); return; }
-    const product = document.getElementById('expFoodProduct').value;
+    const product = cleanProduct(document.getElementById('expFoodProduct').value, foodId);
     entry = { id: Date.now()+'-'+Math.random(), type:'food', foodId, product, desc, amount: amt, ts };
   }
 
@@ -2086,7 +2123,8 @@ function openEditDonationModal(id){
       sel.appendChild(opt);
     });
     sel.value = d.foodId;
-    fillProductSelect('editFoodProduct', d.foodId, d.product || '');
+    fillProductSelect('editFoodProduct', d.foodId);
+    document.getElementById('editFoodProduct').value = d.product || '';
     document.getElementById('editFoodAmount').value = d.amount;
   }
   editDonationOverlay.classList.add('show');
@@ -2149,7 +2187,7 @@ document.getElementById('saveEditDonationBtn').addEventListener('click', async (
     }
     donations[idx].donor = donor;
     donations[idx].foodId = foodId;
-    donations[idx].product = document.getElementById('editFoodProduct').value;
+    donations[idx].product = cleanProduct(document.getElementById('editFoodProduct').value, foodId);
     donations[idx].amount = amt;
     donations[idx].isPublic = document.getElementById('editDonationPublic').checked;
     donations[idx].ts = newTs;
