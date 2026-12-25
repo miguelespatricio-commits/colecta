@@ -377,6 +377,8 @@
       </div>
       <label for="foodAmount">Cantidad (kg)</label>
       <input type="number" id="foodAmount" placeholder="Ej: 2" min="0.01" step="0.01">
+      <div id="extraFoodRows"></div>
+      <button type="button" class="add-link" id="addProductRowBtn" style="margin-top:10px;">+ Agregar otro producto</button>
       <p class="locked" id="foodLocked" style="display:none;">Esa categoría ya llegó a la meta de este período.</p>
     </div>
 
@@ -973,8 +975,29 @@ function cleanProduct(text, foodId){
   const category = document.getElementById(prefix + 'Category');
   const label = category.previousElementSibling;
   label.textContent = 'Categoría (etiqueta)';
-  document.getElementById(prefix + 'Amount').after(label, category);
+  
 });
+
+document.getElementById('addProductRowBtn').addEventListener('click', () => {
+  const row = document.createElement('div');
+  row.className = 'edit-card extra-food-row';
+  row.style.marginTop = '10px';
+  row.innerHTML = `
+    <input type="text" class="extra-name" list="foodProductList" placeholder="Nombre del producto" autocomplete="off">
+    <div class="row2"><input type="number" class="extra-amount" placeholder="Cantidad (kg)" min="0.01" step="0.01"></div>
+    <button type="button" class="remove-link">Quitar producto</button>
+  `;
+  row.querySelector('.remove-link').addEventListener('click', () => row.remove());
+  document.getElementById('extraFoodRows').appendChild(row);
+});
+function readExtraRows(){
+  return [...document.querySelectorAll('.extra-food-row')]
+    .map(row => ({
+      name: row.querySelector('.extra-name').value.trim(),
+      amount: parseFloat(row.querySelector('.extra-amount').value)
+    }))
+    .filter(r => r.name || r.amount);
+}
 
 function render(){
   document.getElementById('orgName').textContent = config.orgName;
@@ -1375,6 +1398,9 @@ document.getElementById('submitFormBtn').addEventListener('click', async () => {
       if(!product){
         formErr.textContent = 'Escribí el nombre del producto.'; formErr.classList.add('show'); return;
       }
+      if(readExtraRows().some(r => !r.name || !(r.amount > 0))){
+        formErr.textContent = 'Completá el nombre y la cantidad de cada producto.'; formErr.classList.add('show'); return;
+      }
       entry = { id: Date.now()+'-'+Math.random(), donor, isPublic, type:'food', foodId, product, amount: amt, ts };
     }
   }
@@ -1382,11 +1408,15 @@ document.getElementById('submitFormBtn').addEventListener('click', async () => {
   btn.disabled = true;
   try{
     donations.push(entry);
+    if(entry.type === 'food'){
+      readExtraRows().forEach((r, i) => donations.push({ ...entry, id: entry.id + '-' + i, product: cleanProduct(r.name, entry.foodId), amount: r.amount }));
+    }
     await saveDonations();
     document.getElementById('donorName').value = '';
     document.getElementById('moneyAmount').value = '';
     document.getElementById('foodAmount').value = '';
     document.getElementById('foodProduct').value = '';
+    document.getElementById('extraFoodRows').innerHTML = '';
     document.getElementById('otherTitle').value = '';
     document.getElementById('otherAmount').value = '';
     document.getElementById('utensilsDesc').value = '';
@@ -1397,7 +1427,7 @@ document.getElementById('submitFormBtn').addEventListener('click', async () => {
     formOverlay.classList.remove('show');
     render();
   }catch(e){
-    donations.pop();
+    donations = donations.filter(d => !String(d.id).startsWith(entry.id));
     formErr.textContent = 'No se pudo guardar. Revisá tu conexión e intentá de nuevo.';
     formErr.classList.add('show');
   }finally{
