@@ -874,7 +874,7 @@ function weekDonations(){
 function monthDonations(){
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
-  return donations.filter(d => d.type === 'money' && new Date(d.ts).getTime() >= start);
+  return donations.filter(d => (d.type === 'money' || d.type === 'other') && new Date(d.ts).getTime() >= start);
 }
 function moneyTotal(){ return monthDonations().reduce((s,d)=>s+d.amount,0); }
 function weekTotal(){ return weekDonations().reduce((s,d)=>s+d.amount,0); }
