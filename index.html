@@ -369,8 +369,12 @@
     </div>
 
     <div id="foodFields" style="display:none;">
-      <label for="foodCategory">Producto</label>
+      <label for="foodCategory">Categoría</label>
       <select id="foodCategory"></select>
+      <div id="foodProductBox">
+        <label for="foodProduct">Producto</label>
+        <select id="foodProduct"></select>
+      </div>
       <label for="foodAmount">Cantidad (kg)</label>
       <input type="number" id="foodAmount" placeholder="Ej: 2" min="0.01" step="0.01">
       <p class="locked" id="foodLocked" style="display:none;">Esa categoría ya llegó a la meta de este período.</p>
@@ -521,8 +525,12 @@
     </div>
 
     <div id="editFoodFields" style="display:none;">
-      <label for="editFoodCategory">Producto</label>
+      <label for="editFoodCategory">Categoría</label>
       <select id="editFoodCategory"></select>
+      <div id="editFoodProductBox">
+        <label for="editFoodProduct">Producto</label>
+        <select id="editFoodProduct"></select>
+      </div>
       <label for="editFoodAmount">Cantidad (kg)</label>
       <input type="number" id="editFoodAmount" min="0.01" step="0.01">
     </div>
@@ -583,8 +591,12 @@
     </div>
 
     <div id="expFoodFields" style="display:none;">
-      <label for="expFoodCategory">Producto</label>
+      <label for="expFoodCategory">Categoría</label>
       <select id="expFoodCategory"></select>
+      <div id="expFoodProductBox">
+        <label for="expFoodProduct">Producto</label>
+        <select id="expFoodProduct"></select>
+      </div>
       <label for="expFoodDesc">Descripción (opcional)</label>
       <input type="text" id="expFoodDesc" placeholder="Ej: Usado para el guiso del sábado">
       <label for="expFoodAmount">Cantidad (kg)</label>
@@ -881,6 +893,53 @@ function weekTotal(){ return weekDonations().reduce((s,d)=>s+d.amount,0); }
 function foodTotal(id){ return periodDonations().filter(d => d.type === 'food' && d.foodId === id).reduce((s,d)=>s+d.amount,0); }
 function utensilsTotal(id){ return periodDonations().filter(d => d.type === 'utensils' && d.utensilsItemId === id).reduce((s,d)=>s+(d.amount||0),0); }
 
+function esc(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function foodLabel(x){
+  const f = config.foodGoals.find(c => c.id === x.foodId);
+  const name = f ? f.name : 'Categoría eliminada';
+  return x.product ? name + ' · ' + esc(x.product) : name;
+}
+function fillProductSelect(selId, foodId, current){
+  const sel = document.getElementById(selId);
+  const f = config.foodGoals.find(c => c.id === foodId);
+  const products = (f && f.products) || [];
+  const value = current !== undefined ? current : sel.value;
+  sel.innerHTML = '<option value="">Elegí un producto</option>';
+  products.forEach(p => sel.add(new Option(p, p)));
+  if(current && !products.includes(current)) sel.add(new Option(current, current));
+  sel.value = value;
+  if(sel.selectedIndex < 0) sel.value = '';
+  document.getElementById(selId + 'Box').style.display = sel.options.length > 1 ? 'block' : 'none';
+}
+function productBreakdown(f, ins, outs = []){
+  if(!f.products || !f.products.length) return '';
+  const totals = {};
+  f.products.forEach(p => totals[p] = 0);
+  const add = (list, sign) => list
+    .filter(x => x.type === 'food' && x.foodId === f.id)
+    .forEach(x => {
+      const p = x.product || 'Sin especificar';
+      totals[p] = (totals[p] || 0) + sign * x.amount;
+    });
+  add(ins, 1);
+  add(outs, -1);
+  return '<div class="hint" style="margin-top:6px;">' +
+    Object.entries(totals).map(([p, kg]) => esc(p) + ': ' + fmtKg(kg)).join(' · ') + '</div>';
+}
+document.getElementById('expFoodCategory').addEventListener('change', e => {
+  fillProductSelect('expFoodProduct', e.target.value, '');
+});
+document.getElementById('editFoodCategory').addEventListener('change', e => {
+  fillProductSelect('editFoodProduct', e.target.value, '');
+});
+document.getElementById('foodGoalsEdit').addEventListener('input', e => {
+  if(e.target.dataset.field !== 'products') return;
+  editFoodGoals[e.target.dataset.idx].products =
+    e.target.value.split(',').map(p => p.trim()).filter(Boolean);
+});
+
 function render(){
   document.getElementById('orgName').textContent = config.orgName;
   const start = new Date(config.periodStart);
@@ -958,6 +1017,7 @@ function render(){
         <span class="amt">${fmtKg(now)} de ${fmtKg(f.goal)}</span>
       </div>
       <div class="bar-track" style="background:${trackColor}"><div class="bar-fill" style="width:${pct}%;background:${fillColor}"></div></div>
+      ${productBreakdown(f, periodDonations())}
       ${pct>=100 ? '<div class="locked" style="margin-top:6px;">Meta alcanzada — ¡gracias!</div>' : ''}
     `;
     foodList.appendChild(row);
@@ -1046,7 +1106,7 @@ function render(){
         detail = d.desc + (d.amount > 0 ? ' · Valor ref.: ' + fmtMoney(d.amount) : ' · Utensilios/infraestructura');
       } else {
         const f = config.foodGoals.find(x=>x.id===d.foodId);
-        detail = fmtKg(d.amount) + ' · ' + (f ? f.name : 'alimento (categoría eliminada)');
+        detail = fmtKg(d.amount) + ' · ' + foodLabel(d);
       }
       const displayName = (isAdmin || d.isPublic) ? (d.donor || 'Anónimo') : 'Anónimo';
       if(isAdmin && pendingDeleteId === d.id){
@@ -1140,6 +1200,7 @@ function updateFormLocks(){
   const foodNote = document.getElementById('foodLocked');
   foodNote.textContent = 'Esa categoría ya llegó a la meta de este período. ¡Gracias! Podés donar igual: lo que se done de más va a ayudar con la próxima meta.';
   foodNote.style.display = foodDone ? 'block' : 'none';
+  fillProductSelect('foodProduct', sel.value);
   document.getElementById('foodAmount').disabled = config.foodGoals.length === 0;
 
   refreshSubmitState();
@@ -1273,7 +1334,12 @@ document.getElementById('submitFormBtn').addEventListener('click', async () => {
       const foodId = document.getElementById('foodCategory').value;
       if(!foodId){ formErr.textContent = 'No hay categorías de alimentos disponibles.'; formErr.classList.add('show'); return; }
       if(!amt || amt <= 0){ formErr.textContent = 'Ingresá una cantidad válida.'; formErr.classList.add('show'); return; }
-      entry = { id: Date.now()+'-'+Math.random(), donor, isPublic, type:'food', foodId, amount: amt, ts };
+      const product = document.getElementById('foodProduct').value;
+      const cat = config.foodGoals.find(c => c.id === foodId);
+      if(cat && cat.products && cat.products.length && !product){
+        formErr.textContent = 'Elegí un producto.'; formErr.classList.add('show'); return;
+      }
+      entry = { id: Date.now()+'-'+Math.random(), donor, isPublic, type:'food', foodId, product, amount: amt, ts };
     }
   }
   const btn = document.getElementById('submitFormBtn');
@@ -1284,6 +1350,7 @@ document.getElementById('submitFormBtn').addEventListener('click', async () => {
     document.getElementById('donorName').value = '';
     document.getElementById('moneyAmount').value = '';
     document.getElementById('foodAmount').value = '';
+    document.getElementById('foodProduct').value = '';
     document.getElementById('otherTitle').value = '';
     document.getElementById('otherAmount').value = '';
     document.getElementById('utensilsDesc').value = '';
@@ -1491,7 +1558,7 @@ function buildReportHTML(anonymize){
           <tr><th>Fecha</th><th>Donante</th><th>Producto</th><th>Cantidad</th></tr>
           ${getLedgerDonations().filter(d=>d.type==='food').sort((a,b)=>new Date(a.ts)-new Date(b.ts)).map(d => {
             const f = config.foodGoals.find(x=>x.id===d.foodId);
-            return `<tr><td>${new Date(d.ts).toLocaleDateString('es-AR')}</td><td>${nameFor(d)}</td><td>${f?f.name:'Categoría eliminada'}</td><td>${fmtKg(d.amount)}</td></tr>`;
+            return `<tr><td>${new Date(d.ts).toLocaleDateString('es-AR')}</td><td>${nameFor(d)}</td><td>${foodLabel(d)}</td><td>${fmtKg(d.amount)}</td></tr>`;
           }).join('') || '<tr><td colspan="4">Sin registros</td></tr>'}
         </table>
       </div>
@@ -1502,7 +1569,7 @@ function buildReportHTML(anonymize){
           <tr><th>Fecha</th><th>Descripción</th><th>Producto</th><th>Cantidad</th></tr>
           ${getLedgerExpenses().filter(e=>e.type==='food').sort((a,b)=>new Date(a.ts)-new Date(b.ts)).map(e => {
             const f = config.foodGoals.find(x=>x.id===e.foodId);
-            return `<tr><td>${new Date(e.ts).toLocaleDateString('es-AR')}</td><td>${e.desc||''}</td><td>${f?f.name:'Categoría eliminada'}</td><td>${fmtKg(e.amount)}</td></tr>`;
+            return `<tr><td>${new Date(e.ts).toLocaleDateString('es-AR')}</td><td>${e.desc||''}</td><td>${foodLabel(e)}</td><td>${fmtKg(e.amount)}</td></tr>`;
           }).join('') || '<tr><td colspan="4">Sin registros</td></tr>'}
         </table>
       </div>
@@ -1618,7 +1685,7 @@ function renderLedgerSearch(){
       detail = d.desc + (d.amount > 0 ? ' · Valor ref.: ' + fmtMoney(d.amount) : ' · Utensilios/infraestructura');
     } else {
       const f = config.foodGoals.find(x=>x.id===d.foodId);
-      detail = fmtKg(d.amount) + ' · ' + (f ? f.name : 'alimento (categoría eliminada)');
+      detail = fmtKg(d.amount) + ' · ' + foodLabel(d);
     }
     const displayName = d.donor || 'Anónimo';
     if(pendingDeleteIdSearch === d.id){
@@ -1802,6 +1869,7 @@ function renderLedger(){
         <span class="amt">Ingresado: ${fmtKg(fIn)} · Egresado: ${fmtKg(fOut)}</span>
       </div>
       <div style="font-size:14px;font-weight:600;color:var(--done);">Remanente: ${fmtKg(fIn - fOut)}</div>
+      ${productBreakdown(f, getLedgerDonations(), getLedgerExpenses())}
     `;
     balancesWrap.appendChild(row);
   });
@@ -1812,11 +1880,11 @@ function renderLedger(){
   const foodMovs = [
     ...getLedgerDonations().filter(d=>d.type==='food').map(d => {
       const f = config.foodGoals.find(x=>x.id===d.foodId);
-      return { ts: d.ts, label: (d.donor || 'Anónimo') + ' · ingreso · ' + (f ? f.name : 'categoría eliminada'), amount: d.amount, sign: 1 };
+      return { ts: d.ts, label: (d.donor || 'Anónimo') + ' · ingreso · ' + foodLabel(d), amount: d.amount, sign: 1 };
     }),
     ...getLedgerExpenses().filter(e=>e.type==='food').map(e => {
       const f = config.foodGoals.find(x=>x.id===e.foodId);
-      return { ts: e.ts, label: (e.desc || 'Egreso') + ' · egreso · ' + (f ? f.name : 'categoría eliminada'), amount: e.amount, sign: -1 };
+      return { ts: e.ts, label: (e.desc || 'Egreso') + ' · egreso · ' + foodLabel(e), amount: e.amount, sign: -1 };
     })
   ].sort((a,b)=> new Date(b.ts) - new Date(a.ts)).slice(0,20);
   foodFeed.innerHTML = '';
@@ -1853,6 +1921,7 @@ document.getElementById('openExpenseBtn').addEventListener('click', () => {
   document.getElementById('expMoneyFields').style.display = 'block';
   document.getElementById('expFoodFields').style.display = 'none';
   populateExpenseFoodSelect();
+  fillProductSelect('expFoodProduct', document.getElementById('expFoodCategory').value, '');
   expenseOverlay.classList.add('show');
 });
 document.getElementById('cancelExpenseBtn').addEventListener('click', () => expenseOverlay.classList.remove('show'));
@@ -1907,7 +1976,8 @@ document.getElementById('submitExpenseBtn').addEventListener('click', async () =
     const amt = parseFloat(document.getElementById('expFoodAmount').value);
     if(!foodId){ errEl.textContent = 'No hay categorías de alimentos disponibles.'; errEl.classList.add('show'); return; }
     if(!amt || amt <= 0){ errEl.textContent = 'Ingresá una cantidad válida.'; errEl.classList.add('show'); return; }
-    entry = { id: Date.now()+'-'+Math.random(), type:'food', foodId, desc, amount: amt, ts };
+    const product = document.getElementById('expFoodProduct').value;
+    entry = { id: Date.now()+'-'+Math.random(), type:'food', foodId, product, desc, amount: amt, ts };
   }
 
   const btn = document.getElementById('submitExpenseBtn');
@@ -2016,6 +2086,7 @@ function openEditDonationModal(id){
       sel.appendChild(opt);
     });
     sel.value = d.foodId;
+    fillProductSelect('editFoodProduct', d.foodId, d.product || '');
     document.getElementById('editFoodAmount').value = d.amount;
   }
   editDonationOverlay.classList.add('show');
@@ -2078,6 +2149,7 @@ document.getElementById('saveEditDonationBtn').addEventListener('click', async (
     }
     donations[idx].donor = donor;
     donations[idx].foodId = foodId;
+    donations[idx].product = document.getElementById('editFoodProduct').value;
     donations[idx].amount = amt;
     donations[idx].isPublic = document.getElementById('editDonationPublic').checked;
     donations[idx].ts = newTs;
@@ -2382,6 +2454,9 @@ function drawFoodGoalsEdit(){
       <div class="row2">
         <input type="number" data-idx="${i}" data-field="goal" value="${f.goal}" min="0" step="0.5" placeholder="Meta en kg">
       </div>
+      <div class="row2">
+        <input type="text" data-idx="${i}" data-field="products" value="${esc((f.products || []).join(', '))}" placeholder="Productos: Leche, Queso, Yogur">
+      </div>
       <button type="button" class="remove-link" data-remove="${i}">Eliminar categoría</button>
     `;
     wrap.appendChild(div);
@@ -2572,7 +2647,7 @@ document.getElementById('saveSettingsBtn').addEventListener('click', async () =>
       let id = f.id;
       if(!id){ id = uniqueId(slugify(f.name), existingIds); }
       existingIds.push(id);
-      return { id, name: f.name.trim(), goal: f.goal || 0 };
+      return { id, name: f.name.trim(), goal: f.goal || 0, products: f.products || [] };
     });
 
   const existingUtensilsIds = [];
